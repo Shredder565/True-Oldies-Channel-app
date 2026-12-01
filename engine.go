@@ -19,6 +19,8 @@ const (
 	EvTitle   = "title"   // now-playing text
 	EvStation = "station" // station name from icy-name
 	EvMessage = "message" // human-readable detail (errors etc.)
+	EvRec     = "rec"     // recording started; text is the file being written
+	EvSaved   = "saved"   // recording finished; text is the saved file
 )
 
 type Event struct {
@@ -35,6 +37,7 @@ type Engine struct {
 	running bool
 	volume  float64     // 0.0 .. 1.0
 	player  *oto.Player // the live player, nil while not playing
+	rec     recorder
 	stop    chan struct{}
 	done    chan struct{}
 
@@ -102,8 +105,57 @@ func (e *Engine) Start() {
 	go e.loop(stop, done)
 }
 
-// Stop halts streaming and waits for the audio to stop.
+// unplayed estimates the decoded audio, in bytes, not yet out of the speaker:
+// what waits in the player plus the audio device's half-second buffer.
+func (e *Engine) unplayed() (n int, playing bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.player == nil {
+		return 0, false
+	}
+	return e.player.BufferedSize() + e.ctxRate*4/2, true
+}
+
+// StartRecording begins saving the stream to a new MP3 file in dir.
+func (e *Engine) StartRecording(dir string) {
+	if e.rec.active() {
+		return
+	}
+	n, playing := e.unplayed()
+	if !playing {
+		e.emit(EvMessage, "Nothing is playing to record yet")
+		return
+	}
+	path, err := e.rec.start(dir, time.Now(), n)
+	if err != nil {
+		logf("recording: %v", err)
+		e.emit(EvMessage, fmt.Sprintf("Can't record: %v", err))
+		return
+	}
+	logf("recording to %s", path)
+	e.emit(EvRec, path)
+}
+
+// StopRecording finishes the file being recorded, if there is one.
+func (e *Engine) StopRecording() {
+	n, _ := e.unplayed()
+	path, err := e.rec.stop(n)
+	if path == "" {
+		return
+	}
+	e.emit(EvSaved, path)
+	if err != nil {
+		logf("recording: %v", err)
+		e.emit(EvMessage, fmt.Sprintf("Recording may be incomplete: %v", err))
+	}
+}
+
+func (e *Engine) IsRecording() bool { return e.rec.active() }
+
+// Stop halts streaming and waits for the audio to stop. A recording in
+// progress is finished first.
 func (e *Engine) Stop() {
+	e.StopRecording()
 	e.mu.Lock()
 	if !e.running {
 		e.mu.Unlock()
@@ -174,8 +226,9 @@ func (e *Engine) playOnce(stop chan struct{}) error {
 		e.emit(EvMessage, "station is not sending song titles")
 	}
 
+	e.rec.connected()
 	src := newICYReader(resp.Body, metaInt, func(t string) { e.emit(EvTitle, t) })
-	dec, err := mp3.NewDecoder(src)
+	dec, err := mp3.NewDecoder(tapReader{src, e.rec.tap})
 	if err != nil {
 		return fmt.Errorf("mp3 decoder: %w", err)
 	}
@@ -196,7 +249,7 @@ func (e *Engine) playOnce(stop chan struct{}) error {
 		e.ctxRate = dec.SampleRate()
 	}
 
-	p := e.ctx.NewPlayer(dec)
+	p := e.ctx.NewPlayer(tapReader{dec, func(b []byte) { e.rec.decoded(len(b)) }})
 	p.SetBufferSize(2 * 1024 * 1024) // ~12 s of audio to absorb network hiccups
 	e.setPlayer(p)
 	defer e.setPlayer(nil)
