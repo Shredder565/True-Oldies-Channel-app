@@ -139,16 +139,27 @@
   .lamp.error { background:#ff3b2f; box-shadow: 0 0 10px #ff3b2f, 0 0 0 2px #1a110a, 0 0 0 3px var(--brass2); animation: blink .5s infinite; }
   @keyframes blink { 50% { opacity:.35 } }
 
-  .brand { position:absolute; left:50%; bottom:6px; transform:translateX(-50%); font-size:11px; letter-spacing:5px; color:var(--brass); opacity:.75; text-shadow:0 1px 0 rgba(0,0,0,.9); }
+  .toprow { display:flex; align-items:center; gap:10px; }
+  .side { width:30px; height:62px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; }
+  .rec { cursor:pointer; }
+  .rec i { width:18px; height:18px; border-radius:50%; background: radial-gradient(circle at 35% 30%, #8a3024 0%, #4a140d 70%);
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.25), inset 0 -2px 3px rgba(0,0,0,.7), 0 0 0 2px #1a110a, 0 0 0 3px var(--brass2); transition: background .3s, box-shadow .3s; }
+  .rec:active i { transform: translateY(1px); }
+  .rec span { font-size:8px; letter-spacing:2px; margin-right:-2px; color: var(--brass); opacity:.85; text-shadow: 0 1px 0 rgba(0,0,0,.8); }
+  .rec.on i { background:#ff3b2f; box-shadow: 0 0 12px #ff3b2f, 0 0 0 2px #1a110a, 0 0 0 3px var(--brass2); animation: blink 1.2s infinite; }
+
+  .brand { transition: opacity .3s; position:absolute; left:50%; bottom:6px; transform:translateX(-50%); font-size:11px; letter-spacing:5px; color:var(--brass); opacity:.75; text-shadow:0 1px 0 rgba(0,0,0,.9); }
   .feet { position:absolute; bottom:-10px; left:40px; right:40px; height:10px; display:flex; justify-content:space-between; }
   .feet i { width:40px; height:10px; background:#1a110a; border-radius:0 0 6px 6px; }
   .hint { position:absolute; top:6px; right:16px; font-size:10px; color:rgba(255,220,170,.35); letter-spacing:1px; }
-  .msg { position:absolute; left:28px; bottom:6px; font-size:10px; color:rgba(255,120,90,.8); max-width:360px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .msg { position:absolute; left:28px; bottom:6px; font-size:10px; color:rgba(255,120,90,.8); max-width:584px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .msg.note { color: var(--brass); }
+  .busy .brand { opacity:0; } /* the message line needs the room */
 </style>
 </head>
 <body>
 <div class="cabinet" id="cab">
-  <div class="hint">Space: power · ↑↓ / wheel: volume</div>
+  <div class="hint">Space: power · R: record · ↑↓ / wheel: volume</div>
   <div class="dial">
     <div class="glass"></div>
     <div class="scale" id="scale"><div class="band"></div><span class="label l">KC</span><span class="label">BROADCAST</span></div>
@@ -163,11 +174,14 @@
       <div class="plate" id="station">TRUE OLDIES CHANNEL</div>
     </div>
     <div class="controls">
-      <div class="knobwrap">
-        <div class="knob small" id="power" title="Power"><div class="mark"></div></div>
-        <div class="klabel">POWER</div>
+      <div class="toprow">
+        <div class="side"><div class="lamp" id="lamp"></div></div>
+        <div class="knobwrap">
+          <div class="knob small" id="power" title="Power"><div class="mark"></div></div>
+          <div class="klabel">POWER</div>
+        </div>
+        <div class="side rec" id="rec" title="Record to your Music folder"><i></i><span>REC</span></div>
       </div>
-      <div class="lamp" id="lamp"></div>
       <div class="knobwrap" style="position:relative">
         <div class="scalearc"></div>
         <div class="knob" id="vol" title="Volume"><div class="mark"></div></div>
@@ -198,7 +212,15 @@
   const np = document.getElementById('np');
   const msg = document.getElementById('msg');
   const needle = document.getElementById('needle');
-  const bridge = () => window.radio || { setVolume: () => {}, power: () => {}, state: async () => ({ on: false, volume: 0.8 }) };
+  const bridge = () => window.radio || { setVolume: () => {}, power: () => {}, record: () => {}, state: async () => ({ on: false, volume: 0.8 }) };
+
+  // ---- message line: errors in red, notes (recording, saved) in brass ----
+  let noteShown = false;
+  function setMsg(text, note) {
+    msg.textContent = text; msg.title = text; noteShown = !!(note && text);
+    msg.classList.toggle('note', noteShown);
+    cab.classList.toggle('busy', !!text);
+  }
 
   // ---- power knob ----
   let on = false;
@@ -206,10 +228,23 @@
   function renderPower() {
     powerKnob.style.transform = 'rotate(' + (on ? 60 : -60) + 'deg)';
     cab.classList.toggle('on', on);
-    if (!on) { lamp.className = 'lamp'; cab.classList.remove('playing'); setNP('— standby —'); msg.textContent = ''; }
+    if (!on) { lamp.className = 'lamp'; cab.classList.remove('playing'); setNP('— standby —'); if (!noteShown) setMsg(''); }
   }
   function togglePower() { on = !on; renderPower(); bridge().power(on); }
   powerKnob.addEventListener('click', togglePower);
+
+  // ---- record button ----
+  let recording = false, recTimer = null, recSince = 0;
+  const recBtn = document.getElementById('rec');
+  function renderRec() {
+    recBtn.classList.toggle('on', recording);
+    clearInterval(recTimer);
+    if (!recording) return;
+    const tick = () => { const s = Math.floor((Date.now() - recSince) / 1000); setMsg('● REC ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), true); };
+    tick(); recTimer = setInterval(tick, 1000);
+  }
+  function toggleRec() { bridge().record(!recording); }
+  recBtn.addEventListener('click', toggleRec);
 
   // ---- volume knob: 0..1 mapped to -135..+135 deg ----
   let vol = 0.8;
@@ -227,6 +262,7 @@
   window.addEventListener('wheel', e => setVol(vol + (e.deltaY < 0 ? 0.04 : -0.04)), { passive: true });
   window.addEventListener('keydown', e => {
     if (e.code === 'Space') { e.preventDefault(); togglePower(); }
+    if (e.code === 'KeyR' && !e.repeat) toggleRec();
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') setVol(vol + 0.04);
     if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') setVol(vol - 0.04);
   });
@@ -252,12 +288,14 @@
         if (ev.text === 'off') { on = false; renderPower(); return; }
         lamp.className = 'lamp ' + ev.text;
         cab.classList.toggle('playing', ev.text === 'playing');
-        if (ev.text === 'connecting') { setNP('tuning in…'); msg.textContent = ''; needle.style.left = (40 + Math.random() * 35) + '%'; }
-        if (ev.text === 'playing') { msg.textContent = ''; gotTitle = false; clearTimeout(titleTimer); titleTimer = setTimeout(() => { if (!gotTitle) setNP('♪ On the air — song info not provided by station'); }, 12000); }
+        if (ev.text === 'connecting') { setNP('tuning in…'); if (!recording) setMsg(''); needle.style.left = (40 + Math.random() * 35) + '%'; }
+        if (ev.text === 'playing') { if (!recording) setMsg(''); gotTitle = false; clearTimeout(titleTimer); titleTimer = setTimeout(() => { if (!gotTitle) setNP('♪ On the air — song info not provided by station'); }, 12000); }
         break;
       case 'title': gotTitle = true; setNP('♪ ' + ev.text); break;
       case 'station': document.getElementById('station').textContent = ev.text.toUpperCase(); break;
-      case 'message': msg.textContent = ev.text; break;
+      case 'message': setMsg(ev.text); break;
+      case 'rec': recording = true; recSince = Date.now(); renderRec(); break;
+      case 'saved': recording = false; renderRec(); setMsg('Saved: ' + ev.text, true); break;
     }
   };
 

@@ -18,10 +18,15 @@ Windows SmartScreen may warn the first time because the exe isn't code-signed: c
 |---|---|
 | **POWER** knob | click, or press `Space` |
 | **VOLUME** knob | drag, mouse wheel, or `↑` / `↓` |
+| **REC** button | click, or press `R`, to start and stop recording |
 | Dial display | song now playing (also shown in the window title) |
 | Pilot lamp | amber = tuning in · green = playing · red = connection problem |
 
 The player reconnects automatically if the stream drops.
+
+### Recording
+
+Press **REC** while the radio is playing; press it again (or switch the radio off) to finish. Each recording is saved as an MP3 in your Music folder, under `True Oldies Channel`, named with the date and time it started. The file is a direct copy of the station's stream, so nothing is lost to re-encoding, and it covers what you heard between the two presses.
 
 ### Command-line options
 
@@ -46,6 +51,8 @@ Requires Go 1.24+.
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w -H windowsgui" -o TrueOldiesChannel-Windows-x64.exe .
 ```
 
+To change the icon, edit `icon/make_icon.py` and run `python3 icon/make_icon.py` (needs Pillow), then rebuild.
+
 Pushes to `main` also build the exe in GitHub Actions (see the **Actions** tab for the artifact).
 
 ## Project layout
@@ -54,7 +61,11 @@ Pushes to `main` also build the exe in GitHub Actions (see the **Actions** tab f
 |---|---|
 | `main.go` | window setup, Go ↔ UI bridge |
 | `engine.go` | HTTP streaming, MP3 decode, playback, auto-reconnect |
-| `stream.go` | ICY metadata stripping, song-title parsing, volume scaling |
+| `stream.go` | ICY metadata stripping, song-title parsing |
+| `recorder.go` | saving the stream to an MP3 file |
+| `folders_windows.go` | locating the Music folder |
 | `ui.html` | the radio face |
 | `log.go` | diagnostic log |
 | `title_windows.go` | native error dialog |
+| `icon/` | the app icon and `make_icon.py`, the script that draws it |
+| `rsrc_windows_amd64.syso` | the icon as a Windows resource; `go build` links it in automatically |

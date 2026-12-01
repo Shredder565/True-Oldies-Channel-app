@@ -38,6 +38,7 @@ func main() {
 			Width:  700,
 			Height: 480,
 			Center: true,
+			IconId: 1, // the icon group in rsrc_windows_amd64.syso (see icon/)
 		},
 	})
 	if w == nil {
@@ -68,13 +69,21 @@ func main() {
 			go engine.Stop() // Stop blocks briefly; keep the UI thread free
 		}
 	})
+	w.Bind("radio_record", func(on bool) {
+		if on {
+			engine.StartRecording(recordingsDir())
+		} else {
+			engine.StopRecording()
+		}
+	})
 	w.Bind("radio_state", func() map[string]any {
-		return map[string]any{"on": engine.IsRunning(), "volume": engine.Volume()}
+		return map[string]any{"on": engine.IsRunning(), "volume": engine.Volume(), "recording": engine.IsRecording()}
 	})
 	// Namespace the bindings as window.radio.*
 	w.Init(`window.radio = {
 		setVolume: v => window.radio_setVolume(v),
 		power: on => window.radio_power(on),
+		record: on => window.radio_record(on),
 		state: () => window.radio_state(),
 	};`)
 
