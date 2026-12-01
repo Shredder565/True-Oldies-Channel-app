@@ -31,10 +31,10 @@ type Engine struct {
 	URL     string
 	OnEvent func(Event)
 
-	vol *volumeReader
-
 	mu      sync.Mutex
 	running bool
+	volume  float64     // 0.0 .. 1.0
+	player  *oto.Player // the live player, nil while not playing
 	stop    chan struct{}
 	done    chan struct{}
 
@@ -43,7 +43,7 @@ type Engine struct {
 }
 
 func NewEngine(url string, volume float64) *Engine {
-	return &Engine{URL: url, vol: &volumeReader{vol: volume}}
+	return &Engine{URL: url, volume: clampVolume(volume)}
 }
 
 func (e *Engine) emit(kind, text string) {
@@ -52,8 +52,34 @@ func (e *Engine) emit(kind, text string) {
 	}
 }
 
-func (e *Engine) SetVolume(v float64) { e.vol.Set(v) }
-func (e *Engine) Volume() float64     { return e.vol.Get() }
+// SetVolume changes the volume. It is applied on the live player, at the
+// audio device's mixer, so it is heard at once. (Scaling the decoded samples
+// instead would only be heard after the player's ~12 s buffer had drained.)
+func (e *Engine) SetVolume(v float64) {
+	v = clampVolume(v)
+	e.mu.Lock()
+	e.volume = v
+	p := e.player
+	e.mu.Unlock()
+	if p != nil {
+		p.SetVolume(v)
+	}
+}
+
+func (e *Engine) Volume() float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.volume
+}
+
+func (e *Engine) setPlayer(p *oto.Player) {
+	e.mu.Lock()
+	e.player = p
+	if p != nil {
+		p.SetVolume(e.volume)
+	}
+	e.mu.Unlock()
+}
 
 func (e *Engine) IsRunning() bool {
 	e.mu.Lock()
@@ -170,9 +196,10 @@ func (e *Engine) playOnce(stop chan struct{}) error {
 		e.ctxRate = dec.SampleRate()
 	}
 
-	e.vol.src = dec
-	p := e.ctx.NewPlayer(e.vol)
+	p := e.ctx.NewPlayer(dec)
 	p.SetBufferSize(2 * 1024 * 1024) // ~12 s of audio to absorb network hiccups
+	e.setPlayer(p)
+	defer e.setPlayer(nil)
 	p.Play()
 	e.emit(EvState, "playing")
 

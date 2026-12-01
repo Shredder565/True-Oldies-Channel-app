@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"io"
 	"strings"
-	"sync"
 )
 
 // ---------------------------------------------------------------------------
@@ -68,54 +67,15 @@ func (c *icyReader) readMeta() error {
 	return nil
 }
 
-// ---------------------------------------------------------------------------
-// Volume control: scale 16-bit little-endian stereo PCM coming out of the decoder.
-// ---------------------------------------------------------------------------
-
-type volumeReader struct {
-	src io.Reader
-	mu  sync.RWMutex
-	vol float64 // 0.0 .. 1.0
-}
-
-func (v *volumeReader) Set(vol float64) {
-	if vol < 0 {
-		vol = 0
+func clampVolume(v float64) float64 {
+	if v < 0 {
+		return 0
 	}
-	if vol > 1 {
-		vol = 1
+	if v > 1 {
+		return 1
 	}
-	v.mu.Lock()
-	v.vol = vol
-	v.mu.Unlock()
+	return v
 }
-
-func (v *volumeReader) Get() float64 {
-	v.mu.RLock()
-	defer v.mu.RUnlock()
-	return v.vol
-}
-
-func (v *volumeReader) Read(p []byte) (int, error) {
-	n, err := v.src.Read(p)
-	vol := v.Get()
-	if vol != 1.0 {
-		for i := 0; i+1 < n; i += 2 {
-			s := int16(uint16(p[i]) | uint16(p[i+1])<<8)
-			f := float64(s) * vol
-			if f > 32767 {
-				f = 32767
-			} else if f < -32768 {
-				f = -32768
-			}
-			s = int16(f)
-			p[i] = byte(uint16(s))
-			p[i+1] = byte(uint16(s) >> 8)
-		}
-	}
-	return n, err
-}
-
 
 // parseStreamTitle extracts StreamTitle='...' (or "...") from an ICY metadata block.
 func parseStreamTitle(meta string) (string, bool) {

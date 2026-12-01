@@ -46,6 +46,8 @@ Requires Go 1.24+.
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w -H windowsgui" -o TrueOldiesChannel-Windows-x64.exe .
 ```
 
+To change the icon, edit `icon/make_icon.py` and run `python3 icon/make_icon.py` (needs Pillow), then rebuild.
+
 Pushes to `main` also build the exe in GitHub Actions (see the **Actions** tab for the artifact).
 
 ## Project layout
@@ -54,7 +56,9 @@ Pushes to `main` also build the exe in GitHub Actions (see the **Actions** tab f
 |---|---|
 | `main.go` | window setup, Go ↔ UI bridge |
 | `engine.go` | HTTP streaming, MP3 decode, playback, auto-reconnect |
-| `stream.go` | ICY metadata stripping, song-title parsing, volume scaling |
+| `stream.go` | ICY metadata stripping, song-title parsing |
 | `ui.html` | the radio face |
 | `log.go` | diagnostic log |
 | `title_windows.go` | native error dialog |
+| `icon/` | the app icon and `make_icon.py`, the script that draws it |
+| `rsrc_windows_amd64.syso` | the icon as a Windows resource; `go build` links it in automatically |

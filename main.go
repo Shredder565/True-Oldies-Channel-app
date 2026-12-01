@@ -38,6 +38,7 @@ func main() {
 			Width:  700,
 			Height: 480,
 			Center: true,
+			IconId: 1, // the icon group in rsrc_windows_amd64.syso (see icon/)
 		},
 	})
 	if w == nil {
