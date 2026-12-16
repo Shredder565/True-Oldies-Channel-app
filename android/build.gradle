@@ -1,0 +1,5 @@
+// Top-level build file. The Android Gradle Plugin version is declared here and
+// applied in app/build.gradle. CI fetches it from Google's Maven repo.
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
