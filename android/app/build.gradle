@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.trueoldies.radio'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.trueoldies.radio"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            // Left unsigned/unminified; the debug build is what CI ships for sideloading.
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// No external dependencies: the app uses only the Android framework WebView,
+// so CI needs nothing from AndroidX and the build stays small and fast.
