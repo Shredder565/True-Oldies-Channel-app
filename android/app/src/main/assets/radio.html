@@ -152,12 +152,16 @@
   .msg { position:absolute; left:28px; bottom:6px; font-size:10px; color:rgba(255,120,90,.8); max-width:560px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .msg.note { color: var(--brass); }
   .busy .brand { opacity:0; } /* the message line needs the room */
+  .rec { cursor:pointer; }
+  .rec i { width:16px; height:16px; border-radius:50%; background: radial-gradient(circle at 35% 30%, #8a3024 0%, #4a140d 70%); box-shadow: inset 0 1px 2px rgba(255,255,255,.25), inset 0 -2px 3px rgba(0,0,0,.7), 0 0 0 2px #1a110a, 0 0 0 3px var(--brass2); transition: background .3s, box-shadow .3s; }
+  .rec span { font-size:8px; letter-spacing:2px; color: var(--brass); opacity:.85; text-shadow: 0 1px 0 rgba(0,0,0,.8); }
+  .rec.on i { background:#ff3b2f; box-shadow: 0 0 12px #ff3b2f, 0 0 0 2px #1a110a, 0 0 0 3px var(--brass2); animation: blink 1.2s infinite; }
 </style>
 </head>
 <body>
 <div class="stage" id="stage">
 <div class="cabinet" id="cab">
-  <div class="hint">tap power · drag volume</div>
+  <div class="hint">tap power · drag volume · tap REC</div>
   <div class="dial">
     <div class="glass"></div>
     <div class="scale" id="scale"><div class="band"></div><span class="label l">KC</span><span class="label">BROADCAST</span></div>
@@ -178,7 +182,7 @@
           <div class="knob small" id="power" title="Power"><div class="mark"></div></div>
           <div class="klabel">POWER</div>
         </div>
-        <div class="side"></div>
+        <div class="side rec" id="rec" title="Record to your Music folder"><i></i><span>REC</span></div>
       </div>
       <div class="knobwrap" style="position:relative">
         <div class="scalearc"></div>
@@ -225,36 +229,18 @@
   const msg = document.getElementById('msg');
   const needle = document.getElementById('needle');
 
-  // ---- HTML5 audio player (replaces the desktop app's native bridge) ----
-  var audio = null;
-  function start() {
-    stop();
-    audio = new Audio();
-    audio.preload = 'none';
-    audio.src = STREAM;
-    audio.volume = vol;
-    audio.addEventListener('waiting', () => onEvent({ kind: 'state', text: 'connecting' }));
-    audio.addEventListener('stalled', () => onEvent({ kind: 'state', text: 'connecting' }));
-    audio.addEventListener('playing', () => onEvent({ kind: 'state', text: 'playing' }));
-    audio.addEventListener('error', () => {
-      onEvent({ kind: 'state', text: 'error' });
-      onEvent({ kind: 'message', text: 'Connection failed — tap power to retry' });
-    });
-    onEvent({ kind: 'state', text: 'connecting' });
-    var p = audio.play();
-    if (p && p.catch) p.catch(e => {
-      onEvent({ kind: 'state', text: 'error' });
-      onEvent({ kind: 'message', text: 'Playback blocked — tap power again' });
-    });
-  }
-  function stop() {
-    if (audio) { try { audio.pause(); } catch (e) {} audio.src = ''; audio = null; }
-  }
-  const bridge = () => ({
-    setVolume: v => { if (audio) audio.volume = v; },
-    power: isOn => { isOn ? start() : (stop(), onEvent({ kind: 'state', text: 'off' })); },
-    state: async () => ({ on: false, volume: 0.8 })
-  });
+  // ---- native audio bridge (ExoPlayer in PlaybackService) ----
+  // Playback, the song title and recording are all handled natively; this page
+  // just sends control calls and renders the events the app pushes back via onEvent().
+  const native = () => (typeof Android !== 'undefined' && Android) ? Android : null;
+  const bridge = () => {
+    const A = native();
+    return {
+      setVolume: v => { if (A) A.setVolume(v); },
+      power: isOn => { if (A) A.power(isOn); else onEvent({ kind: 'state', text: isOn ? 'error' : 'off' }); },
+      record: isOn => { if (A) A.record(isOn); }
+    };
+  };
 
   // ---- message line: errors in red, notes in brass ----
   let noteShown = false;
@@ -294,6 +280,19 @@
   window.addEventListener('touchmove', e => { if (!drag) return; const t = e.touches[0]; dragMove(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
   window.addEventListener('touchend', () => drag = null);
 
+  // ---- record button ----
+  let recording = false, recTimer = null, recSince = 0;
+  const recBtn = document.getElementById('rec');
+  function renderRec() {
+    recBtn.classList.toggle('on', recording);
+    clearInterval(recTimer);
+    if (!recording) return;
+    const tick = () => { const s = Math.floor((Date.now() - recSince) / 1000); setMsg('● REC ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), true); };
+    tick(); recTimer = setInterval(tick, 1000);
+  }
+  function toggleRec() { bridge().record(!recording); }
+  recBtn.addEventListener('click', toggleRec);
+
   // ---- display ----
   function setNP(text) {
     np.textContent = text;
@@ -324,6 +323,8 @@
       case 'title': gotTitle = true; setNP('♪ ' + ev.text); break;
       case 'station': document.getElementById('station').textContent = ev.text.toUpperCase(); break;
       case 'message': setMsg(ev.text); break;
+      case 'rec': recording = true; recSince = Date.now(); renderRec(); break;
+      case 'saved': recording = false; renderRec(); setMsg('Saved: ' + ev.text, true); break;
     }
   };
 

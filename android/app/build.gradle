@@ -10,13 +10,12 @@ android {
         applicationId "com.trueoldies.radio"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "2.0"
     }
 
     buildTypes {
         release {
-            // Left unsigned/unminified; the debug build is what CI ships for sideloading.
             minifyEnabled false
         }
     }
@@ -27,5 +26,13 @@ android {
     }
 }
 
-// No external dependencies: the app uses only the Android framework WebView,
-// so CI needs nothing from AndroidX and the build stays small and fast.
+dependencies {
+    // Native streaming audio with background playback, media-notification controls,
+    // and ICY (SHOUTcast/Icecast) now-playing metadata.
+    def media3 = "1.3.1"
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-session:$media3"
+    implementation "androidx.media:media:1.7.0"
+    implementation "androidx.core:core:1.13.1"
+    implementation "com.google.guava:guava:33.0.0-android"
+}

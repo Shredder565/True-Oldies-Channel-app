@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ main, android-app ]
+    branches: [ main, android-app, android-native-audio ]
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
@@ -54,6 +54,21 @@ jobs:
           name: True Oldies Channel — Android
           body: |
             Installable Android APK, built automatically from the latest `main`.
+
+            To install: download `TrueOldiesChannel.apk` on your phone, then allow
+            "install unknown apps" for your browser when prompted.
+          files: TrueOldiesChannel.apk
+
+      - name: Publish beta release (native-audio branch)
+        if: github.ref == 'refs/heads/android-native-audio'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-beta
+          prerelease: true
+          name: True Oldies Channel — Android (beta)
+          body: |
+            BETA build of the native-audio version: background playback,
+            live song title (ICY), and recording. Not yet merged to `main`.
 
             To install: download `TrueOldiesChannel.apk` on your phone, then allow
             "install unknown apps" for your browser when prompted.
